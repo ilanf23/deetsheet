@@ -81,14 +81,59 @@ const openShareMenu = () => {
 };
 
 describe("PostCard share", () => {
-  it("desktop Share opens a menu with Facebook, X and Copy link", () => {
+  it("desktop menu lists the share options in the agreed order", () => {
+    Object.defineProperty(window.navigator, "share", { configurable: true, value: shareSpy });
     render(<PostCard post={post} />);
     openShareMenu();
 
-    expect(screen.getByText("Facebook")).toBeInTheDocument();
-    expect(screen.getByText("X")).toBeInTheDocument();
-    expect(screen.getByText("Instagram")).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
+      "Facebook",
+      "X",
+      "Instagram",
+      "Text message",
+      "Email",
+      "Copy link",
+      "More options…",
+    ]);
+  });
+
+  it("desktop Text message item links to sms with the title and url in the body", () => {
+    render(<PostCard post={post} />);
+    openShareMenu();
+
+    expect(screen.getByRole("menuitem", { name: "Text message" })).toHaveAttribute(
+      "href",
+      `sms:?&body=${encodeURIComponent(`${contentText} ${expectedUrl}`)}`,
+    );
+  });
+
+  it("desktop Email item links to mailto with the title as subject and url as body", () => {
+    render(<PostCard post={post} />);
+    openShareMenu();
+
+    expect(screen.getByRole("menuitem", { name: "Email" })).toHaveAttribute(
+      "href",
+      `mailto:?subject=${encodeURIComponent(contentText)}&body=${encodeURIComponent(expectedUrl)}`,
+    );
+  });
+
+  it("desktop More options is hidden when the browser has no native share", () => {
+    render(<PostCard post={post} />);
+    openShareMenu();
+
     expect(screen.getByText("Copy link")).toBeInTheDocument();
+    expect(screen.queryByText("More options…")).not.toBeInTheDocument();
+  });
+
+  it("desktop More options opens the native share sheet with the title and url", async () => {
+    Object.defineProperty(window.navigator, "share", { configurable: true, value: shareSpy });
+    render(<PostCard post={post} />);
+    openShareMenu();
+    fireEvent.click(screen.getByText("More options…"));
+
+    await waitFor(() => expect(shareSpy).toHaveBeenCalledWith({ title: contentText, url: expectedUrl }));
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
   it("desktop Facebook item opens the Facebook sharer with the encoded post url", () => {
@@ -164,6 +209,14 @@ describe("PostCard share", () => {
     );
     expect(screen.queryByText("Facebook")).not.toBeInTheDocument();
     expect(screen.queryByText("Copy link")).not.toBeInTheDocument();
+  });
+
+  it("opening the desktop Share menu with the keyboard does not navigate the card", () => {
+    render(<PostCard post={post} />);
+    openShareMenu();
+
+    expect(screen.getByText("Facebook")).toBeInTheDocument();
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
   it("clicking the desktop Share trigger does not navigate the card", () => {
